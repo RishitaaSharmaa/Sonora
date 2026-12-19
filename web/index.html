@@ -1,0 +1,81 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Prosody Lab</title>
+<link rel="icon" href="data:,">
+<style>
+*{box-sizing:border-box}body{background:#101417;color:#f4f6f6;font:16px system-ui;margin:0}
+main{width:min(960px,92%);margin:6vh auto}header,nav,.row{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+h1{font-size:clamp(32px,5vw,50px);letter-spacing:-2px;margin:8px 0}
+small,footer,#status{color:#a7b8c3}small{letter-spacing:2px;font:13px monospace}
+button{font:600 15px system-ui;color:inherit;border:1px solid #485258;background:#20292e;padding:12px 18px;border-radius:9px;cursor:pointer}
+button:hover{border-color:white}button:disabled{opacity:.5}#mic{color:#10241c;background:#85efc4}#stop{background:#faad94;color:#241814}
+section{padding:22px;border:1px solid #313b40;border-radius:16px;background:#192024}
+canvas{width:100%;height:90px;display:block;margin:8px 0 20px;background:repeating-linear-gradient(90deg,#354046 0 1px,transparent 1px 10%),linear-gradient(transparent 49%,#354046 50%,transparent 51%)}
+b{font:600 19px monospace}#pitch{color:#82e3ff}#energy{color:#ffc787}
+aside{display:grid;grid-template-columns:repeat(auto-fit,minmax(148px,1fr));gap:10px;margin:12px 0 20px}
+aside b{display:block;margin-top:10px;font-size:23px}footer{font-size:14px;line-height:1.6}
+.profile{margin-bottom:14px}.profile h2{margin:0;font-size:21px}
+.profile p{color:#a7b8c3;font-size:14px;line-height:1.5;margin-bottom:0}
+progress{accent-color:#85efc4;width:100%;height:8px;margin:14px 0}
+table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:10px 0;border-bottom:1px solid #313b40}
+th:first-child{text-align:left}th{font-weight:500;color:#a7b8c3}td:last-child,#learning{color:#85efc4}
+@media(max-width:560px){.profile{padding:14px}table{font-size:13px}th,td{padding:10px 2px}}
+summary{cursor:pointer;color:#82e3ff}details{margin-top:14px}
+.profile .advice,.profile .answer{color:#85efc4;border-left:2px solid;padding-left:12px}
+.profile .answer{font-size:18px}#replyStatus{color:#82e3ff}
+article{border-top:1px solid #354046;padding-bottom:14px}
+</style>
+<main>
+<header><div><small>VOICE AGENT / 07</small><h1>Prosody Lab</h1></div>
+<nav><button id="mic" disabled>Start microphone</button><button id="demo" disabled>Run demo</button><button hidden id="stop">Stop</button></nav></header>
+<section class="profile" style="margin-top:16px">
+<div class="row"><h2>Meaning &amp; delivery</h2>
+<label><input type="checkbox" id="cloud" disabled> Use Groq for microphone speech</label></div>
+<p id="config">Checking Groq availability…</p>
+<hr style="border:0;border-top:1px solid #354046;margin:16px 0">
+<label><input id="speak" type="checkbox" disabled> Speak answers</label>
+<p>Brief sounds lower the volume. Keep speaking to interrupt. Analysis starts during a pause and may use an extra Groq request if you continue. Speech uses Orpheus with a Windows fallback.</p>
+<p id="replyStatus" role="status"></p>
+<p id="latency"></p>
+<hr style="border:0;border-top:1px solid #354046;margin:16px 0">
+<div class="row">
+<label><input id="listen" type="checkbox" disabled> Play backchannels</label>
+<button id="preview" disabled>Preview acknowledgment</button>
+</div>
+<p>Enable Groq first. Backchannels send extra speech excerpts to Groq during longer turns and may increase usage. Headphones recommended.</p>
+<p id="cueStatus" role="status"></p>
+<p id="turnStatus" role="status"></p>
+<div id="turns" style="overflow-wrap:anywhere;max-height:320px;overflow:auto"></div>
+<details id="example"><summary>Compare sample delivery plans</summary>
+<p>Illustrative inputs for “We finally got it working!” with a preset enthusiastic interpretation. These examples run locally without analyzing your voice.</p>
+</details>
+</section>
+<p role="status" id="status">Ready. Try speaking at different pitches, then pause.</p>
+<section>
+<div class="row">Waveform <small>LAST 10 SECONDS</small></div><canvas id="wave"></canvas>
+<div class="row">Pitch <b id="pitch">— Hz</b></div><canvas id="hz"></canvas>
+<div class="row">Energy <b id="energy">— dBFS</b></div><canvas id="db"></canvas>
+<div class="row"><small>−10 s</small><small>−5 s</small><small>NOW</small></div>
+</section>
+<aside>
+<section>Voice activity<b id="speech">—</b></section>
+<section>Current pause<b id="pause">—</b></section>
+<section>Median pause<b id="median_pause">—</b></section>
+<section>Speech share<b id="activity">—</b></section>
+</aside>
+<section class="profile">
+<div class="row"><h2>Speaker profile</h2><span id="learning">Waiting for speech</span></div>
+<progress aria-label="Voice calibration" id="progress" value="0" max="100"></progress>
+<table>
+<thead><tr><th>Measure</th><th>Recent</th><th>Baseline</th><th>Change</th></tr></thead>
+<tbody id="comparisons"></tbody>
+</table>
+<p>Speak naturally for five voiced seconds to calibrate. Pitch and energy compare the last second with up to a minute of speech. Pitch change is in semitones.</p>
+<p>Pace counts energy pulses per active second over five seconds. A burst ends after 200 ms of quiet. Its baseline uses the last 30 completed bursts.</p>
+</section>
+<footer>Each run starts fresh. Speech share covers up to 10 seconds. Median pause uses the last 30 completed gaps of at least 200 ms. A blank pitch indicates no stable tone.</footer>
+</main>
+<script type="module" src="app.js"></script></html>
