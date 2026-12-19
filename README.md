@@ -1,101 +1,188 @@
 # Prosody Lab
 
-Live acoustic analysis, a session-local speaker profile and optional English transcription and intent analysis. The browser streams 16 kHz mono PCM to a local Python server. Local mode requires no API key.
+Prosody Lab is an English voice agent for one speaker at a time. It uses pitch, energy, pauses and conversation history to decide when to listen, acknowledge or answer. You can interrupt a spoken reply or run the acoustic dashboard locally without a Groq account.
 
-## Start a voice conversation
+## Quick start on Windows
 
-With a Groq key configured, click **Start voice chat with Groq**, allow microphone access and ask a question. Pause with the microphone still on. **Stop** ends the session and cancels spoken replies. Groq receives speech, delivery measurements and recent context. Unchecking Groq selects local analysis only and remembers that choice in this browser.
+If the project is already set up, open PowerShell in the folder containing `main.py` and run `.\start-groq.ps1`. Open [Prosody Lab on port 8011](http://127.0.0.1:8011), click **Start voice chat with Groq**, and allow microphone access. Ask a question and **pause with the microphone still on**. Pressing **Stop** cancels the reply.
 
-## Part 7 — Full-duplex listening and response timing
+## First-time setup
 
-Enable **Use Groq for microphone speech** and **Speak answers**. The microphone stays active as the agent speaks. Try saying “mm-hmm” briefly during an answer, then interrupt a longer answer with another question.
+Use Windows PowerShell, Python 3.11, Chrome and a microphone. Headphones help prevent speaker audio from triggering interruptions. The project was tested with Python 3.11.5. Node.js is only needed for JavaScript tests. The browser loads the frontend directly from FastAPI.
 
-- The browser lowers playback to 12% on detected overlap. Four speech blocks above the energy threshold in the same turn cancel playback. Short listener acknowledgments restore the volume and stay out of the dialogue. A recognized stop command cancels the reply. Silence detection, echo and recognition errors can still cause missed or false interruptions. Headphones help.
-- The silence threshold starts at 560 ms and adapts to the median of recent pauses within speech plus 180 ms, bounded to 480–1100 ms. Timing uses 100 ms audio packets.
-- With spoken answers enabled, analysis can start once per turn at 220 ms of silence. The result is held until the end of the turn. Resuming speech discards it, but the provider may already have processed the extra request. Short overlaps wait for the normal boundary. Completed turns normally combine classification and answer generation in one model call after transcription.
-- **First audio** measures from the estimated end of detected speech to the first browser playback event. It excludes hardware output delay. Pause and model work can overlap, so the stage durations do not add up to the total. The server reuses Groq connections and starts a reusable Windows speech worker on demand.
+### 1. Install the application
 
-## Part 6 — Adaptive spoken replies
-
-Start the [Groq dashboard](http://127.0.0.1:8011) with `.\start-groq.ps1`. Check **Use Groq for microphone speech** and **Speak answers** before starting the microphone. Backchannels are independent. Use headphones to minimize feedback. Try “Please speak slowly. What is the capital of Japan?” Pause for the answer, then ask “What can I see there?”
-
-- Only completed thoughts at a detected pause trigger answers. GPT OSS 20B receives the current transcript, the selected style and pace, and up to six prior messages. This adds Groq usage. Only fully played assistant phrases enter this history.
-- The dashboard shows the text and sends short phrases to [Groq Orpheus](https://console.groq.com/docs/text-to-speech/orpheus) with vocal directions where applicable. If synthesis fails, Windows uses the installed System.Speech voice for the rest of the session. Restart the microphone to retry Orpheus. The fallback adapts wording, rate and pauses, with less control over vocal expression.
-- Browser playback preserves pitch and uses 0.90×, 1.00× or 1.07× speed. The planned gaps are 420, 240 or 150 ms. Generating the next phrase can extend a gap. The first phrase waits for transcription, analysis, answer generation and synthesis.
-- Speaking again cancels pending playback. Stop ends the session and suppresses late replies. The transcript may still finish processing. Background sound or speaker echo can trigger a false interruption.
-
-## Part 5 — Listening acknowledgments
-
-Select **Preview acknowledgment** to cycle through the three cached clips locally. With a configured key, enable **Use Groq for microphone speech** and **Play backchannels** before starting the microphone. Use headphones and describe something for several seconds, pausing between clauses. Stop releases the microphone and cuts off playback. Demo mode never submits speech or plays acknowledgments automatically.
-
-When enabled, the browser submits provisional excerpts of up to six seconds to the same Groq analysis endpoint after 2.4 seconds of usable speech and at most once per additional 3.5 voiced seconds. This increases Groq usage. Partial results never enter transcript history. The agent can miss opportunities if network responses arrive late.
-
-Playback requires at least three seconds of usable speech, a recent unfinished statement, and a pause in the 250–450 ms range adjusted for typical gaps. Rising pitch, questions, uncertain completion, explicit pace requests and signs of concern suppress the cue. The listener cancels on resumed speech and enforces eight seconds between acknowledgments. This is a heuristic and can misjudge a pause.
-
-The included fallback clips were synthesized with Windows Zira. Once an organization administrator has accepted the [Groq Orpheus terms](https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english), run `.\.venv\Scripts\python.exe prepare_clips.py` to generate the three fixed prompts using Groq. Refresh the page to use the new set. The generator skips existing Groq clips.
-
-## Part 4 — Meaning and delivery
-
-Open **Compare sample delivery plans** for an offline comparison using preset inputs. For live analysis, enable Groq as described below. Speak naturally for five voiced seconds, pause until the profile shows Tracking, then try the same sentence with different deliveries. The dashboard shows acoustic evidence, a possible tone, and a recommendation to wait or respond with a particular style and pace.
-
-- Each segment carries one reading per 100 ms of audio, including empty slots for unreliable blocks. The baseline comes from speech onset. Comparisons require four usable blocks and a calibrated profile. The final pitch change uses four consecutive usable blocks.
-- Whisper timestamps align words to block centers. A word at least 4 dB above the segment median is marked as potentially emphasized. Timestamps, microphone gain and background noise can affect this estimate.
-- In Groq mode the model receives a compact acoustic summary alongside the transcript, recent context and speaking rates. Tone is tentative. Local rules prioritize waiting on an incomplete thought and honor recognized explicit pace requests for that reply. A missing model result leaves the transcript and acoustic evidence available.
-- Enable **Speak answers** to apply these recommendations to replies.
-
-## Part 3 — Speech and meaning
-
-After installing the dependencies below, copy [.env.example](.env.example) to `.env` in the project root. Paste your [Groq key](https://console.groq.com/keys) after `GROQ_API_KEY=` in the private copy. Git ignores `.env`. Both servers prefer an existing nonempty environment variable over the file.
-
-Run `.\start-groq.ps1` in PowerShell. It prompts privately if the key is missing. Open [the Groq-enabled dashboard](http://127.0.0.1:8011), check **Use Groq for microphone speech**, then start the microphone. Press Ctrl+C to stop the server.
-
-- With the checkbox off, or in the demo, audio stays local. With it on, Groq receives microphone segments and the latest transcript with up to three previous speech segments. Provider usage may incur charges. The key stays on the server.
-- The app buffers up to 300 ms before detected speech. It finalizes segments at an adaptive silence boundary, at the 30-second limit or on Stop. It skips segments with fewer than two speech-positive 100 ms blocks. These are acoustic boundaries and may split an unfinished thought.
-- [Groq Whisper Large V3 Turbo](https://console.groq.com/docs/speech-to-text) supplies word timings relative to each clip. Speaking WPM includes gaps between the first and last words. Articulation WPM uses the combined word intervals. Short samples can be noisy.
-- [GPT OSS 20B on Groq](https://console.groq.com/docs/structured-outputs) classifies intent and completeness and summarizes the latest speech.
-- The dashboard shows ten recent results. Stop lets submitted work finish. Starting again clears context and stops displaying prior requests. The server keeps no transcript or audio files.
-
-## Speaker profile
-
-Run the demo for 16 seconds. At 10 seconds the tone becomes faster, louder and higher. Watch the Change column as the recent measurements diverge from the baseline.
-
-- Calibration needs 50 usable 100 ms blocks within the last minute. Each requires detected pitch, at least four speech frames, energy above −55 dBFS and no near-clipping. Long silence can return the profile to calibration.
-- Pitch and energy use rolling medians. Recent values need three usable blocks in the last second and a usable current block. Pitch changes are in semitones. Energy changes are in dB.
-- Pace counts rises and falls of at least 5 dB separated by at least 120 ms, divided by seconds of detected speech above −55 dBFS. The five-second and minute windows need at least one and five active seconds respectively and two peaks. This estimates acoustic rhythm. Word and syllable counts remain unverified.
-- A burst spans speech including internal gaps shorter than 200 ms. The current duration is compared with the median of the last 30 completed bursts.
-- Each WebSocket gets its own profile. The dashboard retains the final snapshot until the next run. Changing speakers requires restarting the session.
-
-## Run on Windows
-
-From the project directory in PowerShell, install once if the virtual environment is missing.
+Open the project folder in PowerShell. Confirm that it contains `main.py`, `requirements.txt` and `web\`. Run these commands once on a fresh checkout.
 
 ```powershell
+python --version
 python -m venv .venv
-.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe -m pip check
 ```
 
-Start the server with the following command.
+If `.venv` already exists, skip its creation. The commands use the environment's Python directly, so activation is optional. If `python` is unavailable and the Windows Python launcher is installed, use `py -3.11 -m venv .venv`.
+
+### 2. Configure Groq for spoken conversations
+
+Create a [Groq API key](https://console.groq.com/keys). Copy the template only if you do not already have a private `.env` file.
+
+```powershell
+if (-not (Test-Path -LiteralPath .env)) {
+    Copy-Item -LiteralPath .env.example -Destination .env
+}
+notepad .env
+```
+
+Replace the placeholder below with your key in `.env`, save the file and close the editor.
+
+```dotenv
+GROQ_API_KEY=replace_with_your_key
+```
+
+Keep the real key out of [`.env.example`](.env.example) and source control. [config.py](config.py) checks the process environment first, then the project’s `.env`. A nonempty `GROQ_API_KEY` in PowerShell takes precedence. The launcher also offers a private prompt if neither source contains a key.
+
+### 3. Start the server
+
+```powershell
+.\start-groq.ps1
+```
+
+Leave the terminal running. Open [http://127.0.0.1:8011](http://127.0.0.1:8011) in Chrome. If a verified Prosody Lab instance already owns the port, the launcher prints its URL and exits. To stop the server, press **Ctrl+C** in the terminal that started it.
+
+If PowerShell blocks the launcher, start the server directly after configuring `.env`.
+
+```powershell
+.\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8011
+```
+
+### 4. Make your first call
+
+1. Check **Use Groq for microphone speech** and **Speak answers**. Both are selected by default when a key is configured, unless this browser remembers local mode.
+2. Optionally check **Play backchannels** to hear short listening cues such as “Mm-hmm” during longer stories.
+3. Click **Start voice chat with Groq** and grant microphone permission.
+4. Ask “What is the capital of Japan?” Pause until the agent answers. Then ask “What country is that city in?” to check conversation memory.
+5. Click **Stop** when finished. Starting again clears conversation history and speaker calibration.
+
+### Run locally without a key
+
+Skip the Groq configuration and launch FastAPI directly.
 
 ```powershell
 .\.venv\Scripts\python.exe -m uvicorn main:app --host 127.0.0.1 --port 8010
 ```
 
-Open [Prosody Lab](http://127.0.0.1:8010) in Chrome. Run demo generates a silent test signal for the analyzer. For a live check, stop the demo, start the microphone and grant browser access. Sustain a vowel, slide upward, pause for one second, then speak again. Look for a rising pitch trace, a drop in energy and an updated median pause when speech resumes. Stop releases the microphone. Restarting resets the session.
+Open [http://127.0.0.1:8010](http://127.0.0.1:8010). Both ports run the same app. If a key is present, **uncheck Use Groq for microphone speech** to keep speech local. The browser remembers this choice.
 
-## Verify
+- **Run demo** sends a synthetic signal to the local analyzer. Watch for a higher, louder, faster signal after ten seconds. The demo produces no spoken answer.
+- **Start local microphone** displays pitch, energy, pauses and rhythm. Sustain a vowel, raise your pitch, pause for one second and speak again.
+- **Compare sample delivery plans** shows how preset acoustic inputs change the recommended response.
+- **Preview acknowledgment** cycles through three cached clips without sending microphone audio.
 
-With the server running, use a second PowerShell window.
+### Enable expressive speech and regenerate clips
+
+The app tries Groq Orpheus for replies. If synthesis fails, the Windows worker uses an installed System.Speech voice for the rest of that microphone session. Restart the microphone to retry Orpheus. The fallback changes speed and pauses but has less control over vocal expression.
+
+If Groq reports that Orpheus requires acceptance, an organization administrator can review the [Orpheus terms](https://console.groq.com/playground?model=canopylabs%2Forpheus-v1-english). Once access is enabled, run the following command with the key in `.env` or the shell environment.
 
 ```powershell
+.\.venv\Scripts\python.exe prepare_clips.py
+```
+
+Refresh the dashboard. [prepare_clips.py](prepare_clips.py) generates missing Orpheus clips for three fixed phrases. The browser uses the bundled Windows Zira recordings until the entire Orpheus set is available. This step is optional for full spoken answers.
+
+## How the agent is built
+
+The browser controls turn timing and playback. FastAPI analyzes audio continuously on the local machine and sends selected segments to Groq when enabled.
+
+```mermaid
+flowchart TD
+    Mic[Browser microphone] --> Capture[AudioWorklet]
+    Capture -->|WebSocket /audio| DSP[Local pitch, energy and speech detection]
+    DSP --> Profile[Rhythm and speaker profile]
+    Profile --> Turns[Browser turn controller]
+    Capture --> Turns
+    Turns -->|POST /api/turn| Whisper[Groq Whisper]
+    Whisper --> Fusion[Align words and acoustic measurements]
+    Turns --> Fusion
+    Fusion --> Model[Groq GPT OSS 20B]
+    Model --> Decision{Wait, acknowledge or answer}
+    Decision -->|Wait| Turns
+    Decision -->|Acknowledge| Clips[Cached audio]
+    Decision -->|Answer| Voice[Orpheus or Windows speech]
+    Clips --> Player[Browser playback]
+    Voice --> Player
+    Turns -->|Lower volume or cancel| Player
+```
+
+### Build and verify each component in order
+
+1. **Capture audio.** [web/app.js](web/app.js) requests mono input with echo cancellation and automatic gain control disabled. [web/capture.js](web/capture.js) converts samples into 16 kHz signed PCM16. Send 1,600 samples per WebSocket message. Each 100 ms packet must contain 3,200 bytes. Check that the waveform moves while speaking.
+2. **Measure speech.** [main.py](main.py) creates an [Analyzer](prosody.py) per WebSocket. Split each packet into five 20 ms frames for WebRTC voice detection. Use Praat to estimate pitch from 65–500 Hz and NumPy to calculate RMS energy in dBFS. Confirm that silence shows no stable pitch and that pitch rises with a spoken slide.
+3. **Learn a baseline.** [speaker.py](speaker.py) uses rolling medians over 60 seconds. Calibration needs 50 usable blocks with valid pitch, at least four speech frames, energy above −55 dBFS and no near-clipping. Compare the most recent second with the baseline. Pitch changes use semitones and energy changes use dB. Long silence can return the profile to calibration.
+4. **Detect turns.** [web/turns.js](web/turns.js) retains up to 300 ms before speech onset. [web/duplex.js](web/duplex.js) starts with 560 ms of silence and adjusts to typical pauses within speech plus 180 ms, bounded to 480–1,100 ms. Segments also close at 30 seconds or on Stop. Only eligible completed turns trigger playback.
+5. **Transcribe and align.** [language.py](language.py) wraps audio in an in-memory WAV and requests English word timestamps from [Whisper Large V3 Turbo](https://console.groq.com/docs/speech-to-text) using `whisper-large-v3-turbo`. [fusion.py](fusion.py) aligns each word with 100 ms acoustic blocks. Keep empty slots for unreliable readings so timestamps stay aligned. Words at least 4 dB above the segment median are possible emphasis candidates.
+6. **Interpret and answer.** Send the transcript, acoustic summary and recent context to [GPT OSS 20B](https://console.groq.com/docs/structured-outputs) using `openai/gpt-oss-20b`. Validate intent, completeness, possible tone and pace requests with Pydantic. For spoken turns, the same model call normally returns a short answer. Local rules wait on unfinished thoughts, favor calm delivery for frustration and prioritize explicit speed requests.
+7. **Play listening cues.** [web/backchannels.js](web/backchannels.js) can request a provisional interpretation after 2.4 seconds of usable speech. It considers a cached cue after three seconds if the statement is unfinished and a suitable 250–450 ms gap appears. Suppress questions, stale results and unsuitable cues. Leave at least eight seconds between acknowledgments. Partial results stay out of conversation history.
+8. **Synthesize phrases.** [replies.py](replies.py) splits answers into phrases of up to 180 characters. Use [Orpheus](https://console.groq.com/docs/text-to-speech/orpheus) with `canopylabs/orpheus-v1-english` or the reusable [Windows voice worker](speak.ps1). [web/replies.js](web/replies.js) prepares the next phrase during playback. Slow, normal and fast delivery use 0.90×, 1.00× and 1.07× playback with planned gaps of 420, 240 and 150 ms respectively.
+9. **Handle interruptions.** Keep the microphone active. When speech overlaps an answer, reduce playback volume to 12%. Four qualifying speech blocks in one overlap cancel the reply. Short recognized listener cues stay out of conversation history. Ignore obsolete response revisions and retain only fully played assistant phrases in dialogue context.
+
+### API reference
+
+| Route | Purpose |
+| --- | --- |
+| `GET /api/config` | Reports key presence and availability of the complete Orpheus clip set. It does not validate the key or model permissions. |
+| `GET /api/examples` | Returns sample delivery recommendations without inference. |
+| `WS /audio` | Receives binary PCM packets and returns local acoustic measurements. |
+| `POST /api/turn` | Receives base64 audio, aligned readings and context. Returns a transcript, interpretation and optional answer. |
+| `POST /api/reply` | Generates an answer separately if the combined response lacks one. |
+| `POST /api/speech` | Returns WAV audio and identifies the provider in the `X-Voice` header. |
+
+## Privacy, usage and measurement limits
+
+- In local mode and demo mode, microphone audio stays on the computer. With Groq enabled, selected speech segments, delivery measurements and recent context go to Groq. The API key stays on the server. Keep the server bound to `127.0.0.1`.
+- The app keeps up to three recent user segments for interpretation and sends up to six prior dialogue messages for replies. It displays ten recent results. It does not save microphone recordings or transcripts to disk. Cached acknowledgment WAVs contain fixed phrases.
+- Early analysis can start once per turn after 220 ms of silence. Resuming speech discards the provisional result. Backchannels can submit up to six seconds of recent audio per check. Both features can increase Groq usage, even when a request is canceled.
+- Acoustic pace estimates energy pulses per active second. Speaking WPM uses the interval from the first word to the last, while articulation WPM excludes gaps between words. A speech burst ends after 200 ms of quiet. The dashboard compares it with the last 30 completed bursts.
+- Tone and emphasis are estimates. Noise, microphone placement and speech detection delays affect measurements. Restart when changing speakers. The agent adapts delivery without cloning the speaker’s voice.
+- **First audio** measures from the estimated end of speech to the browser’s first playback event. It excludes hardware delay. Model work can overlap with pause detection, so the displayed stage times need not add up to the total.
+
+## Testing
+
+Install the test dependencies in the same virtual environment. The test requirements include the application dependencies. Use Chrome and Node.js for the browser and JavaScript checks. Node.js 24 was used during development.
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-test.txt
 .\.venv\Scripts\python.exe -m unittest -v
 node --test test_backchannels.mjs test_duplex.mjs
+```
+
+The browser test expects **port 8010**. Start the local server on that port as shown above if it is not running. In a second PowerShell terminal, run the following command from the project directory.
+
+```powershell
 .\.venv\Scripts\python.exe browser_check.py
 ```
 
-The browser test requires installed Chrome and uses a simulated microphone. The tests use synthetic tones, silence and mocked Groq responses. They require no credentials and do not measure live provider accuracy or latency.
+Automated checks use synthetic input and mocked Groq responses. They require no live credentials. Use the following checks to evaluate real conversations separately.
 
-## Measurement limits
+| Try this | What to watch for |
+| --- | --- |
+| Speak naturally for five voiced seconds, then say “That’s amazing” softly and again with excitement. | The profile reaches Tracking. Pitch and energy changes reflect your delivery. |
+| Tell a story for 15 seconds with brief pauses between clauses. | Acknowledgments are occasional and stop when you resume. Some pauses will be skipped. |
+| Pause after “I was thinking that…” and finish the sentence. | The agent should give you time to finish. Record any premature reply. |
+| Say “Please speak slowly. What is the capital of Japan?” | The answer should identify Tokyo and use slower playback if the request is recognized. |
+| Say “Mm-hmm” during an answer, then interrupt a later answer with “Wait, explain that more simply.” | A brief cue should allow playback to continue. Sustained speech should stop it and start a new turn. |
 
-- WebRTC VAD runs on 20 ms frames. Its short delay before declaring silence can shorten measured pauses. Leading silence is ignored. Long breaks count as gaps.
-- Praat estimates pitch over 100 ms blocks within 65–500 Hz. Unvoiced sounds and noise can cause missing or incorrect readings. Pitch is independent of the voice detector.
-- Energy is digital RMS in dBFS with a floor of −120. The chart clips below −90. Speech share is the fraction of frames flagged as speech in the last ten seconds or since startup, whichever is shorter.
+For a broader evaluation, compare fixed delivery, adaptive delivery and adaptive delivery with backchannels across 30 consented conversations with at least five speakers. Include noise, echo and mid-sentence corrections. Measure median and 95th-percentile response latency, interruption delay, premature replies, missed cues and listener ratings. The original targets were a median reply below 1.5 seconds, fewer than 5% premature replies and at least 85% appropriate acknowledgments. These are evaluation goals, not measured guarantees.
+
+## Troubleshooting
+
+| Symptom | What to do |
+| --- | --- |
+| Port 8011 is busy | Open the URL printed by the launcher. If another application owns the port, run `.\start-groq.ps1 -Port 8012` and open [port 8012](http://127.0.0.1:8012). |
+| Only the acoustic dashboard runs | Check `.env` and the shell’s `GROQ_API_KEY`, refresh the page and enable Groq. A remembered local-only setting keeps uploads off. |
+| You see text but hear no answer | Stop the session, enable **Speak answers**, restart and leave the microphone on after speaking. Check the browser tab, audio output and reply status. An incomplete thought may keep the agent listening. |
+| The microphone is silent | Allow microphone access for the exact localhost address. Check the Windows input device and try the local waveform test. |
+| Windows voice appears instead of Orpheus | Check model access and Groq usage limits. Restart the microphone after resolving the issue. |
+| The agent interrupts itself | Use headphones, reduce speaker volume and move the microphone away from the speakers. |
+| Groq reports a rate limit | Wait before retrying. Disable backchannels to reduce extra interpretation requests. |
